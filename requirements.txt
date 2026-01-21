@@ -1,0 +1,5 @@
+semantic-kernel[azure]
+python-dotenv
+streamlit
+openai
+pyodbc

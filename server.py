@@ -28,12 +28,16 @@ async def main():
         print("Error: SQL_CONNECTION_STRING environment variable is not set.")
         return
 
+    # Determine which LLM service to use from environment variable
+    global_llm_service = os.getenv("GLOBAL_LLM_SERVICE", "OpenAI").strip('"')
+    use_azure = global_llm_service.lower() == "azureopenai"
+    
     # Create agent
-    print("Initializing SQL Server Agent...")
+    print(f"Initializing SQL Server Agent with {global_llm_service}...")
     agent = SQLServerAgent(
         api_key=OPENAI_API_KEY,
         connection_string=SQL_CONNECTION_STRING,
-        use_azure=False  # Set to True if using Azure OpenAI
+        use_azure=use_azure
     )
 
     print("\nSQL Server Agent Ready!")

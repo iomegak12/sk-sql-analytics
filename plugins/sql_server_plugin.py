@@ -79,12 +79,12 @@ class SQLServerPlugin:
                 tables = cursor.fetchall()
 
                 schema_info = [
-                    "Database Tables (use fully qualified names like SchemaName.TableName):\n"]
+                    "Database Tables (use fully qualified names with brackets like [SchemaName].[TableName]):\n"]
 
                 for table in tables:
                     schema_name = table[0]
                     table_name_str = table[1]
-                    full_table_name = f"{schema_name}.{table_name_str}"
+                    full_table_name = f"[{schema_name}].[{table_name_str}]"
                     schema_info.append(f"\nTable: {full_table_name}")
 
                     # Get columns for each table
@@ -124,7 +124,7 @@ class SQLServerPlugin:
                 """, schema_name, table_name_only)
                 columns = cursor.fetchall()
 
-                schema_info = [f"Table: {schema_name}.{table_name_only}\n"]
+                schema_info = [f"Table: [{schema_name}].[{table_name_only}]\n"]
                 for col in columns:
                     schema_info.append(
                         f"  - {col[0]} ({col[1]}) {'NULL' if col[2] == 'YES' else 'NOT NULL'}")

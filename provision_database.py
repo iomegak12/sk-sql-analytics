@@ -89,13 +89,27 @@ class DatabaseProvisioner:
                         print(f"   Progress: {i}/{total_batches} batches executed")
                         
                 except pyodbc.Error as e:
-                    # Some errors might be expected (e.g., object already exists)
+                    # Some errors might be expected depending on context
                     error_msg = str(e)
-                    if 'already exists' in error_msg.lower():
+                    error_lower = error_msg.lower()
+                    batch_upper = batch.upper()
+                    
+                    # For cleanup operations: objects not existing is OK
+                    if ('cannot drop' in error_lower or 
+                        'does not exist' in error_lower) and 'DROP' in batch_upper:
+                        print(f"   ⚠ Batch {i}: Object already dropped or doesn't exist (skipping)")
+                        successful_batches += 1
+                    # For creation operations: schema/object already exists is OK
+                    elif ('already exists' in error_lower or 
+                          'there is already an object' in error_lower or
+                          'already an object named' in error_lower) and 'CREATE' in batch_upper:
                         print(f"   ⚠ Batch {i}: Object already exists (skipping)")
                         successful_batches += 1
                     else:
-                        print(f"   ✗ Error in batch {i}: {error_msg[:100]}...")
+                        # Real error - show full message
+                        print(f"   ✗ Error in batch {i}: {error_msg[:200]}...")
+                        # Show the batch content for debugging (first 100 chars)
+                        print(f"      Batch content: {batch[:100]}...")
                         # Continue with next batch instead of stopping
                         continue
             
@@ -222,6 +236,171 @@ class DatabaseProvisioner:
         except Exception as e:
             print(f"✗ Error testing connection: {e}")
             return False
+    
+    def verify_schemas_exist(self, expected_schemas=None):
+        """
+        Verify that expected schemas exist in the database
+        
+        Args:
+            expected_schemas: List of schema names to check (default: ['production', 'sales'])
+        
+        Returns:
+            True if all schemas exist, False otherwise
+        """
+        if expected_schemas is None:
+            expected_schemas = ['production', 'sales']
+        
+        if not self.connection:
+            print("✗ Not connected to database")
+            return False
+        
+        try:
+            cursor = self.connection.cursor()
+            cursor.execute("""
+                SELECT SCHEMA_NAME 
+                FROM INFORMATION_SCHEMA.SCHEMATA 
+                WHERE SCHEMA_NAME IN ({})
+            """.format(','.join(['?' for _ in expected_schemas])), expected_schemas)
+            
+            existing_schemas = [row[0] for row in cursor.fetchall()]
+            cursor.close()
+            
+            print(f"\n{'='*60}")
+            print("Schema Verification")
+            print(f"{'='*60}")
+            
+            all_exist = True
+            for schema in expected_schemas:
+                if schema in existing_schemas:
+                    print(f"✓ Schema '{schema}' exists")
+                else:
+                    print(f"✗ Schema '{schema}' does NOT exist")
+                    all_exist = False
+            
+            print(f"{'='*60}\n")
+            return all_exist
+            
+        except Exception as e:
+            print(f"✗ Error verifying schemas: {e}")
+            return False
+    
+    def verify_tables_exist(self, expected_tables=None):
+        """
+        Verify that expected tables exist in the database
+        
+        Args:
+            expected_tables: Dict of schema->list of table names (default: production and sales tables)
+        
+        Returns:
+            True if all tables exist, False otherwise
+        """
+        if expected_tables is None:
+            expected_tables = {
+                'production': ['brands', 'categories', 'products', 'stocks'],
+                'sales': ['customers', 'stores', 'staffs', 'orders', 'order_items']
+            }
+        
+        if not self.connection:
+            print("✗ Not connected to database")
+            return False
+        
+        try:
+            cursor = self.connection.cursor()
+            
+            print(f"\n{'='*60}")
+            print("Table Verification")
+            print(f"{'='*60}")
+            
+            all_exist = True
+            total_tables = 0
+            existing_count = 0
+            
+            for schema, tables in expected_tables.items():
+                print(f"\nSchema: {schema}")
+                for table in tables:
+                    total_tables += 1
+                    cursor.execute("""
+                        SELECT COUNT(*) 
+                        FROM INFORMATION_SCHEMA.TABLES 
+                        WHERE TABLE_SCHEMA = ? AND TABLE_NAME = ?
+                    """, schema, table)
+                    
+                    exists = cursor.fetchone()[0] > 0
+                    if exists:
+                        print(f"  ✓ Table '{schema}.{table}' exists")
+                        existing_count += 1
+                    else:
+                        print(f"  ✗ Table '{schema}.{table}' does NOT exist")
+                        all_exist = False
+            
+            print(f"\n{'='*60}")
+            print(f"Tables Found: {existing_count}/{total_tables}")
+            print(f"{'='*60}\n")
+            
+            cursor.close()
+            return all_exist
+            
+        except Exception as e:
+            print(f"✗ Error verifying tables: {e}")
+            return False
+    
+    def verify_data_loaded(self, tables_to_check=None):
+        """
+        Verify that data was loaded into tables by checking record counts
+        
+        Args:
+            tables_to_check: Dict of schema->list of table names to check
+        
+        Returns:
+            True if all tables have data, False otherwise
+        """
+        if tables_to_check is None:
+            tables_to_check = {
+                'production': ['brands', 'categories', 'products', 'stocks'],
+                'sales': ['customers', 'stores', 'staffs', 'orders', 'order_items']
+            }
+        
+        if not self.connection:
+            print("✗ Not connected to database")
+            return False
+        
+        try:
+            cursor = self.connection.cursor()
+            
+            print(f"\n{'='*60}")
+            print("Data Verification")
+            print(f"{'='*60}")
+            
+            all_have_data = True
+            total_records = 0
+            
+            for schema, tables in tables_to_check.items():
+                print(f"\nSchema: {schema}")
+                for table in tables:
+                    try:
+                        cursor.execute(f"SELECT COUNT(*) FROM [{schema}].[{table}]")
+                        count = cursor.fetchone()[0]
+                        total_records += count
+                        
+                        if count > 0:
+                            print(f"  ✓ Table '{schema}.{table}' has {count:,} records")
+                        else:
+                            print(f"  ⚠ Table '{schema}.{table}' is EMPTY")
+                            all_have_data = False
+                    except Exception as e:
+                        print(f"  ✗ Error checking '{schema}.{table}': {str(e)[:60]}...")
+                        all_have_data = False
+            
+            print(f"\n{'='*60}")
+            print(f"Total Records: {total_records:,}")
+            print(f"{'='*60}\n")
+            
+            cursor.close()
+            return all_have_data
+            
+        except Exception as e:
+            print(f"✗ Error verifying data: {e}")
+            return False
 
 
 def display_menu():
@@ -233,7 +412,8 @@ def display_menu():
     print("2. Load Data")
     print("3. Cleanup Database")
     print("4. Run All (Cleanup → Initialize → Load)")
-    print("5. Exit")
+    print("5. Verify Database (Schemas, Tables, Data)")
+    print("6. Exit")
     print(f"{'='*60}")
 
 
@@ -282,7 +462,11 @@ def main():
                 print("\n🔧 Initializing Database...")
                 init_path = get_sql_file_path(provisioner.initialize_db_script)
                 if init_path:
-                    provisioner.execute_sql_file(init_path)
+                    success = provisioner.execute_sql_file(init_path)
+                    if success:
+                        # Verify schemas and tables were created
+                        provisioner.verify_schemas_exist()
+                        provisioner.verify_tables_exist()
                 else:
                     print("✗ Initialize DB script not found or not configured")
                     print(f"  Check INITIALIZE_DB_SCRIPT in .env: {provisioner.initialize_db_script}")
@@ -292,7 +476,10 @@ def main():
                 print("\n📊 Loading Data...")
                 load_path = get_sql_file_path(provisioner.load_db_script)
                 if load_path:
-                    provisioner.execute_sql_file(load_path)
+                    success = provisioner.execute_sql_file(load_path)
+                    if success:
+                        # Verify data was loaded
+                        provisioner.verify_data_loaded()
                 else:
                     print("✗ Load DB script not found or not configured")
                     print(f"  Check LOAD_DB_SCRIPT in .env: {provisioner.load_db_script}")
@@ -329,18 +516,31 @@ def main():
                     print(f"\n📋 SQL files to execute:")
                     for f in sql_files:
                         print(f"  - {Path(f).name}")
-                    provisioner.execute_multiple_files(sql_files)
+                    success = provisioner.execute_multiple_files(sql_files)
+                    if success:
+                        # Verify everything after running all
+                        print("\n🔍 Running post-provisioning verification...")
+                        provisioner.verify_schemas_exist()
+                        provisioner.verify_tables_exist()
+                        provisioner.verify_data_loaded()
                 else:
                     print("✗ No SQL files found to execute")
                     print("  Check .env file configuration")
             
             elif choice == '5':
+                # Verify Database
+                print("\n🔍 Verifying Database...")
+                provisioner.verify_schemas_exist()
+                provisioner.verify_tables_exist()
+                provisioner.verify_data_loaded()
+            
+            elif choice == '6':
                 # Exit
                 print("\n👋 Exiting...")
                 break
             
             else:
-                print("\n⚠ Invalid choice. Please enter a number between 1 and 5.")
+                print("\n⚠ Invalid choice. Please enter a number between 1 and 6.")
         
         except KeyboardInterrupt:
             print("\n\n👋 Interrupted by user. Exiting...")

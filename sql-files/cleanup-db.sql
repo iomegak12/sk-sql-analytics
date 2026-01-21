@@ -1,25 +1,35 @@
-/*
---------------------------------------------------------------------
-© 2017 sqlservertutorial.net All Rights Reserved
---------------------------------------------------------------------
-Name   : BikeStores
-Link   : http://www.sqlservertutorial.net/load-sample-database/
-Version: 1.0
---------------------------------------------------------------------
-*/
-
 -- drop tables
-DROP TABLE IF EXISTS sales.order_items;
-DROP TABLE IF EXISTS sales.orders;
-DROP TABLE IF EXISTS production.stocks;
-DROP TABLE IF EXISTS production.products;
-DROP TABLE IF EXISTS production.categories;
-DROP TABLE IF EXISTS production.brands;
-DROP TABLE IF EXISTS sales.customers;
-DROP TABLE IF EXISTS sales.staffs;
-DROP TABLE IF EXISTS sales.stores;
+DROP TABLE IF EXISTS [sales].order_items;
+GO
+
+DROP TABLE IF EXISTS [sales].orders;
+GO
+
+DROP TABLE IF EXISTS [pms].stocks;
+GO
+
+DROP TABLE IF EXISTS [pms].products;
+GO
+
+DROP TABLE IF EXISTS [pms].categories;
+GO
+
+DROP TABLE IF EXISTS [pms].brands;
+GO
+
+DROP TABLE IF EXISTS [sales].customers;
+GO
+
+DROP TABLE IF EXISTS [sales].staffs;
+GO
+
+DROP TABLE IF EXISTS [sales].stores;
+GO
 
 -- drop the schemas
 
-DROP SCHEMA IF EXISTS sales;
-DROP SCHEMA IF EXISTS production;
+DROP SCHEMA IF EXISTS [sales];
+GO
+
+DROP SCHEMA IF EXISTS [pms];
+GO
